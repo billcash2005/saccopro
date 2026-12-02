@@ -36,6 +36,7 @@
     disbursement: { icon: "doc", cls: "b", name: "Loan disbursement" },
     expense: { icon: "wallet", cls: "n", name: "Expense" },
     withdrawal: { icon: "swap", cls: "b", name: "Withdrawal" },
+    fine: { icon: "warn", cls: "a", name: "Fine" },
   };
   function txRow(t, clickable) {
     const meta = TX_META[t.type]; const m = t.memberId ? H.member(t.memberId) : null;
@@ -48,8 +49,26 @@
       <span class="right"><div class="amt ${amtCls}">${H.fmt(t.amount)}</div>${pill(t.status)}</span>
     </${tag}>`;
   }
-  function loanRow(l) {
-    const m = H.member(l.memberId);
+  const monthPill = (st) => st === "paid" ? pill("paid") : st === "partial" ? pill("partial", "Part paid") : st === "pending" ? pill("pending", "Pending") : st === "exempt" ? pill("grey", "Exempt") : st === "due" ? pill("amber", "Due this month") : pill("red", "Not paid");
+  function monthRow(mo) {
+    const st = mo.status;
+    const note = st === "exempt" ? "Exempt — no saving expected" : st === "paid" ? "Paid in full" : st === "partial" ? "Paid " + H.fmt(mo.paid) + " of " + H.fmt(mo.expected) : st === "pending" ? H.fmt(mo.pending) + " waiting for verification" : st === "due" ? "Expected " + H.fmt(mo.expected) + " this month" : "Expected " + H.fmt(mo.expected);
+    const amt = st === "paid" || st === "partial" ? mo.paid : st === "exempt" ? 0 : mo.expected;
+    const amtCls = st === "paid" ? "green-t" : st === "exempt" ? "grey-t" : st === "unpaid" ? "red-t" : "amber-t";
+    return `<div class="row">
+      <span class="ico ${st === "paid" ? "g" : st === "exempt" ? "n" : st === "unpaid" ? "r" : "a"}">${ic(st === "exempt" ? "check" : "coins")}</span>
+      <span class="body"><span class="t1">${esc(mo.label)}</span><div class="t2">${esc(note)}</div></span>
+      <span class="right"><div class="amt ${amtCls}" style="font-size:13px">${H.fmt(amt)}</div>${monthPill(st)}</span>
+    </div>`;
+  }
+  function fineRow(f, memberId, canPay) {
+    return `<div class="row">
+      <span class="ico ${f.status === "paid" ? "g" : "a"}">${ic("warn")}</span>
+      <span class="body"><span class="t1">${esc(f.reason)}</span><div class="t2">${H.date(f.date)}${f.status === "paid" ? " · paid " + H.date(f.paidDate || f.date) : ""}</div></span>
+      <span class="right"><div class="amt ${f.status === "paid" ? "grey-t" : "red-t"}" style="font-size:13px">${H.fmt(f.amount)}</div>${f.status === "paid" ? pill("paid") : pill("red", "Unpaid")}${canPay && f.status !== "paid" ? `<button class="see-all" style="margin-top:4px" data-action="fine-pay" data-member="${memberId}" data-id="${f.id}">Mark paid</button>` : ""}</span>
+    </div>`;
+  }
+  function loanRow(l) {    const m = H.member(l.memberId);
     const amtCls = l.status === "overdue" ? "red-t" : l.status === "pending" || l.status === "approved" ? "amber-t" : l.status === "cleared" || l.status === "rejected" ? "grey-t" : "white-t";
     const extra = l.status === "overdue" ? `Overdue ${Math.max(1, Math.round((Date.now() - new Date(l.due)) / 86400000))} days` : null;
     const int = H.loanInterest(l);
@@ -219,14 +238,16 @@
     const recent = s.transactions.filter(x => x.memberId === u.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
     const pts = H.savingsSeries(UI.chartRange);
     const growth = pts.length > 1 && pts[0].value ? Math.round(((pts[pts.length - 1].value - pts[0].value) / pts[0].value) * 100) : 0;
+    const sh = H.savingsHistory(u.id);
     return `<div class="page">
       ${mainHdr(s.circle.name, "Welcome, " + u.name.split(" ")[0])}
       <div class="glass green">${label("My total savings")}${money(savings, "white-t", "big")}<div class="delta">${savings ? `&#9650; ${growth}% over ${UI.chartRange} months` : "Make your first contribution to start growing"}</div></div>
+      ${sh.arrears || sh.finesOutstanding ? `<button class="banner red" data-action="go" data-go="passbook"><span class="warn-ico">${ic("warn")}</span><span class="grow">${sh.arrears ? "Savings not paid: " + H.fmt(sh.arrears) : ""}${sh.arrears && sh.finesOutstanding ? " · " : ""}${sh.finesOutstanding ? "Fines: " + H.fmt(sh.finesOutstanding) : ""}</span><span class="link">View &#8594;</span></button>` : ""}
       <div class="grid2">
         <div class="card">${label("Expected")}${money(s.circle.expectedMonthly, "white-t", "md")}</div>
         <button class="card" style="text-align:left" data-action="go" data-go="loans">${label("Outstanding loan")}${money(loan, loan ? "red-t" : "green-t", "md")}<div class="hint">View loans &#8594;</div></button>
       </div>
-      <div class="btn-row"><button class="btn primary" data-action="go" data-go="contribute">${ic("coins")} Contribute</button><button class="btn outline" data-action="go" data-go="passbook">${ic("book")} My passbook</button></div>
+      <div class="btn-row"><button class="btn primary" data-action="go" data-go="contribute">${ic("coins")} Contribute</button><button class="btn outline" data-action="go" data-go="passbook">${ic("book")} My savings</button></div>
       <div class="card chart-card">
         <div class="chart-head"><span class="chart-title">Savings growth</span><span class="chart-range">${[3, 6, 12].map(n => `<button data-action="chart-range" data-n="${n}" class="${UI.chartRange === n ? "on" : ""}">${n === 12 ? "1Y" : n + "M"}</button>`).join("")}</span></div>
         <div class="chart">${chartSVG(pts)}</div>
@@ -356,6 +377,7 @@
     if (UI.finFilter === "contributions") tx = tx.filter(x => x.type === "contribution");
     if (UI.finFilter === "loans") tx = tx.filter(x => x.type === "disbursement" || x.type === "repayment");
     if (UI.finFilter === "expenses") tx = tx.filter(x => x.type === "expense" || x.type === "withdrawal");
+    if (UI.finFilter === "fines") tx = tx.filter(x => x.type === "fine");
     if (UI.finSearch) { const q = UI.finSearch.toLowerCase(); tx = tx.filter(x => (x.memberId && H.member(x.memberId).name.toLowerCase().includes(q)) || (x.note || "").toLowerCase().includes(q) || TX_META[x.type].name.toLowerCase().includes(q)); }
     tx.sort((a, b) => UI.finSort === "old" ? a.date.localeCompare(b.date) : UI.finSort === "high" ? b.amount - a.amount : UI.finSort === "low" ? a.amount - b.amount : b.date.localeCompare(a.date));
     return `<div class="page">
@@ -365,7 +387,7 @@
         <div class="card" style="padding:11px 12px">${label("Money out")}<div class="money blue-t" style="font-size:15px">${H.fmtShort(t.moneyOut)}</div></div>
         <div class="card" style="padding:11px 12px">${label("Balance")}<div class="money white-t" style="font-size:15px">${H.fmtShort(t.cash)}</div></div>
       </div>
-      <div class="chips">${[["all", "All"], ["contributions", "Contributions"], ["loans", "Loans"], ["expenses", "Expenses"]].map(([k, n]) => `<button class="chip ${UI.finFilter === k ? "on" : ""}" data-action="fin-filter" data-k="${k}">${n}</button>`).join("")}</div>
+      <div class="chips">${[["all", "All"], ["contributions", "Contributions"], ["loans", "Loans"], ["expenses", "Expenses"], ["fines", "Fines"]].map(([k, n]) => `<button class="chip ${UI.finFilter === k ? "on" : ""}" data-action="fin-filter" data-k="${k}">${n}</button>`).join("")}</div>
       <div style="display:flex;gap:9px">
         <div class="search-wrap" style="flex:1">${ic("search")}<input class="input" id="fin-search" placeholder="Search transactions" value="${esc(UI.finSearch)}" data-input="fin-search"></div>
         <select class="input" style="width:118px" data-change="fin-sort" aria-label="Sort transactions">
@@ -383,16 +405,25 @@
 
   V.passbook = () => {
     const u = H.user(); const s = S();
-    const savings = H.savingsOf(u.id); const loan = H.loanOf(u.id);
+    const savings = H.savingsOf(u.id);
+    const sh = H.savingsHistory(u.id);
     const entries = s.transactions.filter(x => x.memberId === u.id && x.type === "contribution").sort((a, b) => b.date.localeCompare(a.date));
+    const rows = sh.months.slice().reverse();
     return `<div class="page">
-      ${backHdr("My passbook", u.name, "home")}
+      ${backHdr("My savings history", u.name + " · saving since " + H.monthLabel(sh.startKey || H.monthKey(u.joined)), "home")}
       <div class="glass green">${label("My total savings")}${money(savings, "white-t", "big")}<div class="delta">&#9650; growing together since ${H.date(u.joined)}</div></div>
+      ${sh.exempt ? `<div class="banner amber"><span class="warn-ico">${ic("check")}</span><span class="grow">Exempt from monthly savings — ${esc(sh.exempt.reason)}</span></div>` : ""}
       <div class="grid2">
-        <div class="card">${label("Expected monthly")}${money(s.circle.expectedMonthly, "white-t", "md")}</div>
-        <button class="card" style="text-align:left" data-action="go" data-go="loans">${label("My loan balance")}${money(loan, loan ? "red-t" : "green-t", "md")}<div class="hint">View loans &#8594;</div></button>
+        <div class="card">${label("Expected monthly")}${money(sh.monthly, "white-t", "md")}<div class="hint">Expected to date ${H.fmt(sh.expectedToDate)}</div></div>
+        <div class="card">${label("Savings not paid")}${money(sh.arrears, sh.arrears ? "red-t" : "green-t", "md")}<div class="hint">${sh.unpaidMonths} month${sh.unpaidMonths === 1 ? "" : "s"} not paid</div></div>
       </div>
-      ${section("Savings entries")}
+      ${sh.finesOutstanding ? `<div class="card">${label("Fines unpaid")}${money(sh.finesOutstanding, "red-t", "md")}<div class="hint">See the fines list below for the reasons.</div></div>` : ""}
+      <div class="btn-row"><button class="btn primary sm" data-action="go" data-go="contribute">${ic("coins")} Contribute</button><button class="btn outline sm" data-action="go" data-go="loans">${ic("wallet")} My loan</button></div>
+      ${section("Month by month", sh.unpaidMonths ? `<span class="hint" style="margin:0">${H.fmt(sh.arrears)} not paid</span>` : "")}
+      <div class="list">${rows.map(monthRow).join("") || '<div class="empty">No months yet.</div>'}</div>
+      ${section("Fines")}
+      <div class="list">${sh.fines.map(f => fineRow(f, u.id, false)).join("") || '<div class="empty">No fines — good standing.</div>'}</div>
+      ${section("Payment entries")}
       <div class="list">${entries.map(x => txRow(x, true)).join("") || '<div class="empty">No contributions yet.</div>'}</div>
       <button class="btn outline sm" data-action="download" data-report="passbook">${ic("download")} Download statement</button>
     </div>${tabbar("home")}`;
@@ -401,11 +432,18 @@
   V.contribute = () => {
     const s = S(); const u = H.user();
     const recent = s.transactions.filter(x => x.memberId === u.id && x.type === "contribution").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
+    const nowMonth = H.monthKey(new Date());
+    const today = new Date().toISOString().slice(0, 10);
     return `<div class="page">
       ${backHdr("Contribute", new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" }), "home")}
       <div class="glass">${label("Expected this month")}${money(s.circle.expectedMonthly, "white-t", "big")}<div class="hint">Deadline: Friday, before the meeting</div></div>
       <form data-form="contribute" style="display:flex;flex-direction:column;gap:14px">
         <div class="field">${label("Amount (UGX)")}<input class="input" name="amount" inputmode="numeric" value="${s.circle.expectedMonthly.toLocaleString("en-US")}" required style="font-size:18px;font-weight:700"></div>
+        <div class="grid2">
+          <div class="field">${label("For month")}<input class="input" name="period" type="month" max="${nowMonth}" min="${H.monthKey(u.joined)}" value="${nowMonth}" required></div>
+          <div class="field">${label("Date paid")}<input class="input" name="paidOn" type="date" max="${today}" value="${today}" required></div>
+        </div>
+        <div class="hint" style="margin:-6px 0 0">Paying late or catching up? Choose the month this payment is for and the day you paid it.</div>
         <div class="field">${label("Method")}<input type="hidden" name="method" value="Mobile money"><div class="seg" data-seg="method">${["Cash", "Mobile money", "Bank"].map(m => `<button type="button" data-action="seg-pick" data-val="${m}" class="${m === "Mobile money" ? "on" : ""}">${m}</button>`).join("")}</div></div>
         <div class="field">${label("Note (optional)")}<input class="input" name="note" placeholder="e.g. Sent via MTN MoMo"></div>
         <div class="form-error" id="form-error" hidden></div>
@@ -495,6 +533,7 @@
   function memberView(id) {
     const m = H.member(id); if (!m) return V.members();
     const s = S(); const savings = H.savingsOf(m.id); const loan = H.loanOf(m.id);
+    const sh = H.savingsHistory(m.id);
     const tx = s.transactions.filter(x => x.memberId === m.id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
     return `<div class="page">
       ${backHdr(m.name, "Member since " + H.date(m.joined), "members")}
@@ -502,14 +541,24 @@
         ${avatar(m, "lg")}
         <div style="flex:1"><div style="font-size:17px;font-weight:800">${esc(m.name)}</div><div class="hint" style="margin-top:3px">+256 ${esc(m.phone)}</div><div style="margin-top:7px">${m.role === "member" ? pill("grey", "Member") : rolePill(m.role)}</div></div>
       </div>
+      ${sh.exempt ? `<div class="banner amber"><span class="warn-ico">${ic("check")}</span><span class="grow">Exempt from monthly savings — ${esc(sh.exempt.reason)}</span></div>` : ""}
       <div class="grid2">
         <div class="card">${label("Total savings")}${money(savings, "green-t", "md")}</div>
         <div class="card">${label("Loan balance")}${money(loan, loan ? "red-t" : "green-t", "md")}</div>
+        <div class="card">${label("Savings not paid")}${money(sh.arrears, sh.arrears ? "red-t" : "green-t", "md")}<div class="hint">${sh.unpaidMonths} month${sh.unpaidMonths === 1 ? "" : "s"} · expected ${H.fmt(sh.expectedToDate)} since ${H.monthLabel(sh.startKey)}</div></div>
+        <div class="card">${label("Fines unpaid")}${money(sh.finesOutstanding, sh.finesOutstanding ? "red-t" : "green-t", "md")}<div class="hint">${sh.fines.filter(f => f.status !== "paid").length} unpaid fine${sh.fines.filter(f => f.status !== "paid").length === 1 ? "" : "s"}</div></div>
       </div>
+      ${H.isStaff() ? `<div class="btn-row"><button class="btn primary sm" data-action="go" data-go="record/contribution" data-member="${m.id}">${ic("coins")} Record contribution</button><button class="btn outline sm" data-action="go" data-go="record/repayment" data-member="${m.id}">${ic("wallet")} Repayment</button></div>` : ""}
+      ${H.role() === "secretary" ? `<div class="btn-row">
+        <button class="btn tint sm" data-action="fine-new" data-id="${m.id}">${ic("warn")} Add fine</button>
+        ${sh.exempt ? `<button class="btn outline sm" data-action="exempt-clear" data-id="${m.id}">Remove exemption</button>` : `<button class="btn outline sm" data-action="exempt-set" data-id="${m.id}">Exempt from saving</button>`}
+      </div>` : ""}
+      ${section("Savings by month", `<span class="hint" style="margin:0">${H.fmt(sh.arrears)} not paid</span>`)}
+      <div class="list">${sh.months.slice().reverse().map(monthRow).join("") || '<div class="empty">No months yet.</div>'}</div>
+      ${sh.fines.length ? `${section("Fines")}<div class="list">${sh.fines.map(f => fineRow(f, m.id, H.role() === "secretary")).join("")}</div>` : ""}
       ${H.role() === "secretary" && m.role !== "secretary" ? `<div class="field">${label("Role (secretary only)")}<select class="input" data-change="member-role" data-id="${m.id}">
         ${["member", "treasurer", "chairperson"].map(r => `<option value="${r}" ${m.role === r ? "selected" : ""}>${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}
       </select></div>` : ""}
-      ${H.isStaff() ? `<div class="btn-row"><button class="btn primary sm" data-action="go" data-go="record/contribution" data-member="${m.id}">${ic("coins")} Record contribution</button><button class="btn outline sm" data-action="go" data-go="record/repayment" data-member="${m.id}">${ic("wallet")} Repayment</button></div>` : ""}
       ${section("Recent activity")}
       <div class="list">${tx.map(x => txRow(x, true)).join("") || '<div class="empty">No activity yet.</div>'}</div>
     </div>${tabbar("members")}`;
@@ -615,6 +664,8 @@
     if (!cfg) return V.finance();
     const pre = UI.recordMember || "";
     const withLoans = s.members.filter(m => H.loanOf(m.id) > 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const nowMonth = H.monthKey(new Date());
     return `<div class="page">
       ${backHdr(cfg.title, cfg.sub, "home")}
       <form data-form="record" data-type="${type}" style="display:flex;flex-direction:column;gap:14px">
@@ -622,6 +673,11 @@
           <option value="">Choose member…</option>
           ${(type === "repayment" ? withLoans : s.members).map(m => `<option value="${m.id}" ${pre === m.id ? "selected" : ""}>${esc(m.name)}${type === "repayment" ? " — owes " + H.fmt(H.loanOf(m.id)) : ""}</option>`).join("")}
         </select></div>` : ""}
+        ${type === "contribution" ? `<div class="grid2">
+          <div class="field">${label("For month")}<input class="input" name="period" type="month" max="${nowMonth}" value="${nowMonth}" required></div>
+          <div class="field">${label("Date paid")}<input class="input" name="paidOn" type="date" max="${today}" value="${today}" required></div>
+        </div>
+        <div class="hint" style="margin:-6px 0 0">Catching up a missed month? Choose that month and the date the member actually paid.</div>` : ""}
         ${type === "expense" ? `<div class="field">${label("What was it for?")}<input class="input" name="purpose" placeholder="e.g. Hall hire, stationery" required></div>` : ""}
         ${type === "withdrawal" ? `<div class="field">${label("Reason")}<input class="input" name="purpose" placeholder="e.g. Bank to cash for meeting day" required></div>` : ""}
         <div class="field">${label("Amount (UGX)")}<input class="input" name="amount" inputmode="numeric" placeholder="50,000" required style="font-size:18px;font-weight:700"></div>
@@ -798,6 +854,7 @@
       <div class="glass">${label("Amount")}${money(t.amount, t.status === "overdue" ? "red-t" : "white-t", "big")}<div style="margin-top:8px">${pill(t.status)}</div></div>
       <div>
         ${m ? `<div class="kv"><span class="k">Member</span><span class="v">${esc(m.name)}</span></div>` : ""}
+        ${t.type === "contribution" ? `<div class="kv"><span class="k">For month</span><span class="v">${H.monthLabel(H.periodKey(t))}</span></div>` : ""}
         <div class="kv"><span class="k">Method</span><span class="v">${esc(t.method)}</span></div>
         <div class="kv"><span class="k">Date</span><span class="v">${H.date(t.date)}</span></div>
         ${rec ? `<div class="kv"><span class="k">Recorded by</span><span class="v">${esc(rec.name)}</span></div>` : ""}
@@ -917,8 +974,8 @@
     const s = S();
     if (kind === "savings" || kind === "passbook") {
       const ms = kind === "passbook" ? [H.user()] : s.members;
-      const rows = [["Member", "Total savings (UGX)", "Loan balance (UGX)"]];
-      ms.forEach(m => rows.push([m.name, H.savingsOf(m.id), H.loanOf(m.id)]));
+      const rows = [["Member", "Total savings (UGX)", "Expected to date (UGX)", "Not paid (UGX)", "Months not paid", "Fines unpaid (UGX)", "Loan balance (UGX)"]];
+      ms.forEach(m => { const sh = H.savingsHistory(m.id); rows.push([m.name, H.savingsOf(m.id), sh.expectedToDate, sh.arrears, sh.unpaidMonths, sh.finesOutstanding, H.loanOf(m.id)]); });
       csvDownload(`circle-${kind}-report.csv`, rows);
     } else if (kind === "loans") {
       const rows = [["Member", "Purpose", "Principal (UGX)", "Interest rate (%)", "Interest (UGX)", "Total (UGX)", "Balance (UGX)", "Status", "Due"]];
@@ -985,6 +1042,54 @@
           <div class="form-error" id="form-error" hidden></div>
           <button class="btn primary" type="submit">Save loan</button>
         </form>`);
+    },
+    "fine-new": (el) => {
+      if (H.role() !== "secretary") return;
+      const s = S(); const pre = el.dataset.id || "";
+      const today = new Date().toISOString().slice(0, 10);
+      openSheet(`<h3>Add a fine</h3>
+        <div class="hint">A fine is charged with a reason and shows in the member's savings history until it is marked paid.</div>
+        <form data-form="fine" style="display:flex;flex-direction:column;gap:12px">
+          <div class="field">${label("Member")}<select class="input" name="memberId" required>${s.members.map(m => `<option value="${m.id}" ${pre === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></div>
+          <div class="field">${label("Amount (UGX)")}<input class="input" name="amount" inputmode="numeric" placeholder="e.g. 10,000" required style="font-size:18px;font-weight:700"></div>
+          <div class="field">${label("Reason")}<input class="input" name="reason" placeholder="e.g. Missed three meetings" required minlength="3"></div>
+          <div class="field">${label("Date charged")}<input class="input" name="date" type="date" max="${today}" value="${today}"></div>
+          <div class="form-error" id="form-error" hidden></div>
+          <button class="btn primary" type="submit">Charge fine</button>
+        </form>`);
+    },
+    "fine-pay": (el) => {
+      if (H.role() !== "secretary") return;
+      const m = H.member(el.dataset.member); const fine = H.fines(el.dataset.member).find(f => f.id === el.dataset.id);
+      if (!m || !fine || fine.status === "paid") return;
+      openSheet(`<h3>Mark fine paid</h3>
+        <div class="glass">${label("Fine")}${money(fine.amount, "white-t", "big")}<div class="hint">${esc(fine.reason)}</div></div>
+        <form data-form="fine-pay" data-member="${m.id}" data-id="${fine.id}" style="display:flex;flex-direction:column;gap:12px">
+          <div class="field">${label("How it was paid")}<select class="input" name="method"><option>Cash</option><option>Mobile money</option><option>Bank</option></select></div>
+          <div class="form-error" id="form-error" hidden></div>
+          <button class="btn primary" type="submit">Confirm paid</button>
+        </form>`);
+    },
+    "exempt-set": (el) => {
+      if (H.role() !== "secretary") return;
+      const m = H.member(el.dataset.id); if (!m) return;
+      openSheet(`<h3>Exempt from saving</h3>
+        <div class="hint">Use this only when the circle agrees that this member should not save for now — for example age, illness or a temporary hardship. Months from this month will not count as not paid.</div>
+        <form data-form="exempt" data-id="${m.id}" style="display:flex;flex-direction:column;gap:12px">
+          <div class="field">${label("Reason")}<input class="input" name="reason" placeholder="e.g. On sick leave — circle agreed" required minlength="5"></div>
+          <div class="form-error" id="form-error" hidden></div>
+          <button class="btn primary" type="submit">Grant exemption</button>
+        </form>`);
+    },
+    "exempt-clear": (el) => {
+      if (H.role() !== "secretary") return;
+      const m = H.member(el.dataset.id); if (!m || !m.exempt) return;
+      const prev = m.exempt; delete m.exempt;
+      Store.save();
+      H.audit(`${H.user().name} ended ${m.name}'s savings exemption`);
+      H.notify(`Your savings exemption has ended — monthly savings apply again from next month.`, [m.id]);
+      toast("Exemption removed", { undo: () => { m.exempt = prev; Store.save(); H.audit("Exemption restored"); } });
+      render();
     },
     copy: (el) => {
       const text = el.dataset.copy;
@@ -1243,10 +1348,15 @@
       const amount = num(f.amount.value);
       if (amount < 1000) return formError("Enter an amount of at least UGX 1,000.");
       const s = S(); const u = H.user();
-      s.transactions.push({ id: Store.uid(), type: "contribution", memberId: u.id, amount, method: f.method.value, date: new Date().toISOString(), status: "pending", note: f.note.value.trim(), recordedBy: u.id });
+      const period = f.period && f.period.value ? f.period.value : H.monthKey(new Date());
+      if (period < H.monthKey(u.joined)) return formError("You were not yet a member in that month.");
+      if (period > H.monthKey(new Date())) return formError("Choose a month up to this month.");
+      const paidOn = f.paidOn && f.paidOn.value ? new Date(f.paidOn.value + "T12:00:00") : new Date();
+      if (isNaN(paidOn)) return formError("Pick the date you paid.");
+      s.transactions.push({ id: Store.uid(), type: "contribution", memberId: u.id, amount, method: f.method.value, date: paidOn.toISOString(), period, status: "pending", note: f.note.value.trim(), recordedBy: u.id });
       Store.save();
-      H.audit(`${u.name} submitted contribution ${H.fmt(amount)} (${f.method.value})`);
-      H.notify(`Your contribution of ${H.fmt(amount)} is pending verification.`);
+      H.audit(`${u.name} submitted contribution ${H.fmt(amount)} for ${H.monthLabel(period)} (${f.method.value})`);
+      H.notify(`Your contribution of ${H.fmt(amount)} for ${H.monthLabel(period)} is pending verification.`);
       toast("Contribution submitted — pending verification"); go("passbook");
     },
     "loan-finalize": (f, form) => {
@@ -1293,6 +1403,45 @@
       H.notify(`Loan recorded for ${m.name}: ${H.fmt(amount)} given on ${H.date(taken.toISOString())} — repay ${H.fmt(total)} by ${H.date(due.toISOString())}${interest ? ", includes " + H.fmt(interest) + " interest" : ""}.`, [m.id]);
       closeSheet(); toast("Loan recorded in the loan book"); render();
     },
+    fine: (f) => {
+      if (H.role() !== "secretary") return;
+      const m = H.member(f.memberId.value); if (!m) return formError("Choose a member.");
+      const amount = num(f.amount.value);
+      if (amount < 500) return formError("Enter a fine amount of at least UGX 500.");
+      const reason = f.reason.value.trim();
+      if (reason.length < 3) return formError("Give the reason for the fine.");
+      const when = f.date && f.date.value ? new Date(f.date.value + "T12:00:00") : new Date();
+      if (isNaN(when)) return formError("Pick the date charged.");
+      if (!Array.isArray(m.fines)) m.fines = [];
+      m.fines.push({ id: Store.uid(), amount, reason, date: when.toISOString(), status: "unpaid", by: H.user().id });
+      Store.save();
+      H.audit(`${H.user().name} fined ${m.name} ${H.fmt(amount)} — ${reason}`);
+      H.notify(`A fine of ${H.fmt(amount)} was added to your account: ${reason}.`, [m.id]);
+      closeSheet(); toast("Fine recorded for " + m.name); render();
+    },
+    "fine-pay": (f, form) => {
+      if (H.role() !== "secretary") return;
+      const m = H.member(form.dataset.member); if (!m) return;
+      const fine = H.fines(m.id).find(x => x.id === form.dataset.id);
+      if (!fine || fine.status === "paid") return;
+      fine.status = "paid"; fine.paidDate = new Date().toISOString(); fine.paidBy = H.user().id;
+      S().transactions.push({ id: Store.uid(), type: "fine", memberId: m.id, amount: fine.amount, method: f.method.value, date: fine.paidDate, status: "paid", note: "Fine — " + fine.reason, recordedBy: H.user().id });
+      Store.save();
+      H.audit(`${H.user().name} received fine ${H.fmt(fine.amount)} from ${m.name} — ${fine.reason}`);
+      H.notify(`Fine paid: ${H.fmt(fine.amount)} — ${fine.reason}.`, [m.id]);
+      closeSheet(); toast("Fine marked paid"); render();
+    },
+    exempt: (f, form) => {
+      if (H.role() !== "secretary") return;
+      const m = H.member(form.dataset.id); if (!m) return;
+      const reason = f.reason.value.trim();
+      if (reason.length < 5) return formError("Give the reason for this exemption.");
+      m.exempt = { reason, from: new Date().toISOString(), by: H.user().id };
+      Store.save();
+      H.audit(`${H.user().name} exempted ${m.name} from monthly savings — ${reason}`);
+      H.notify(`You are exempted from monthly savings from this month. Reason: ${reason}.`, [m.id]);
+      closeSheet(); toast(m.name + " exempted from saving"); render();
+    },
     "loan-apply": (f) => {
       const s = S(); const u = H.user();
       const amount = num(f.amount.value);
@@ -1312,14 +1461,27 @@
       if (amount < 500) return formError("Enter a valid amount.");
       const memberId = f.memberId ? f.memberId.value : null;
       if (f.memberId && !memberId) return formError("Choose a member.");
+      const m = memberId ? H.member(memberId) : null;
       if (type === "repayment" && amount > H.loanOf(memberId)) return formError("More than the member owes (" + H.fmt(H.loanOf(memberId)) + ").");
+      let when = new Date(); let period = null;
+      if (type === "contribution") {
+        period = f.period && f.period.value ? f.period.value : H.monthKey(new Date());
+        if (m && period < H.monthKey(m.joined)) return formError("That month is before " + m.name.split(" ")[0] + " joined the circle.");
+        if (period > H.monthKey(new Date())) return formError("You cannot record savings for a future month.");
+        if (f.paidOn && f.paidOn.value) {
+          const d = new Date(f.paidOn.value + "T12:00:00");
+          if (isNaN(d)) return formError("Pick the date the member paid.");
+          when = d;
+        }
+      }
       const purpose = f.purpose ? f.purpose.value.trim() : "";
       const status = type === "contribution" || type === "repayment" ? "pending" : type === "expense" ? "paid" : "recorded";
-      s.transactions.push({ id: Store.uid(), type, memberId, amount, method: f.method.value, date: new Date().toISOString(), status, note: purpose || f.note.value.trim(), recordedBy: H.user().id });
+      const tx = { id: Store.uid(), type, memberId, amount, method: f.method.value, date: when.toISOString(), status, note: purpose || f.note.value.trim(), recordedBy: H.user().id };
+      if (period) tx.period = period;
+      s.transactions.push(tx);
       Store.save();
-      const m = memberId ? H.member(memberId) : null;
-      H.audit(`${H.user().name} recorded ${type}${m ? " — " + m.name : ""}, ${H.fmt(amount)}`);
-      if (status === "pending") H.notify(`${H.fmt(amount)} ${type} recorded — waiting for treasurer verification.`);
+      H.audit(`${H.user().name} recorded ${type}${m ? " — " + m.name : ""}, ${H.fmt(amount)}${period ? " for " + H.monthLabel(period) : ""}`);
+      if (status === "pending") H.notify(`${H.fmt(amount)} ${type}${m ? " — " + m.name : ""}${period ? " for " + H.monthLabel(period) : ""} recorded — waiting for treasurer verification.`);
       toast(type[0].toUpperCase() + type.slice(1) + " recorded" + (status === "pending" ? " — pending verification" : ""));
       go(type === "expense" || type === "withdrawal" ? "finance" : "home");
     },

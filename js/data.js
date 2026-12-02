@@ -194,13 +194,13 @@
       const s = H.sacco();
       if (!s) return { moneyIn: 0, moneyOut: 0, cash: 0, outstanding: 0, pendingVerify: 0, pendingRequests: 0, overdue: 0, expected: 0, thisMonth: 0 };
       const sum = (f) => s.transactions.filter(f).reduce((a, t) => a + t.amount, 0);
-      const moneyIn = sum(t => (t.type === "contribution" || t.type === "repayment") && (t.status === "paid" || t.status === "partial"));
+      const moneyIn = sum(t => (t.type === "contribution" || t.type === "repayment" || t.type === "fine") && (t.status === "paid" || t.status === "partial"));
       const moneyOut = sum(t => (t.type === "disbursement" || t.type === "expense") && t.status !== "pending");
       const outstanding = s.loans.filter(l => l.status === "active" || l.status === "overdue" || l.status === "approved").reduce((a, l) => a + l.balance, 0);
       const pendingVerify = s.transactions.filter(t => t.status === "pending").length;
       const pendingRequests = s.requests.filter(r => r.status === "pending").length;
       const overdue = s.loans.filter(l => l.status === "overdue").length;
-      const expected = s.circle ? s.members.length * s.circle.expectedMonthly : 0;
+      const expected = s.circle ? s.members.filter(m => !m.exempt).length * s.circle.expectedMonthly : 0;
       const thisMonth = sum(t => t.type === "contribution" && (t.status === "paid" || t.status === "partial") && new Date(t.date).getMonth() === new Date().getMonth());
       return { moneyIn, moneyOut, cash: moneyIn - moneyOut, outstanding, pendingVerify, pendingRequests, overdue, expected, thisMonth };
     },
@@ -210,7 +210,7 @@
       if (!s) return by;
       s.transactions.forEach(t => {
         if (t.status !== "paid" && t.status !== "partial" && t.status !== "recorded") return;
-        const sign = (t.type === "contribution" || t.type === "repayment") ? 1 : -1;
+        const sign = (t.type === "contribution" || t.type === "repayment" || t.type === "fine") ? 1 : -1;
         if (t.type === "withdrawal") return; // internal move
         by[t.method] = (by[t.method] || 0) + sign * t.amount;
       });
@@ -274,6 +274,66 @@
       }
       pts.forEach((p, i) => { const d = new Date(now.getFullYear(), now.getMonth() - (months - 1 - i), 1); p.label = d.toLocaleDateString("en-GB", { month: "short" }); });
       return pts;
+    },
+    /* Savings are tracked per month. Older contributions have no period,
+       so the month they were paid counts as the month they belong to. */
+    monthKey(d) {
+      const x = new Date(d);
+      return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0");
+    },
+    monthLabel(key) {
+      const y = Number(key.slice(0, 4)), m = Number(key.slice(5, 7));
+      return new Date(y, m - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+    },
+    periodKey: (t) => t.period || H.monthKey(t.date),
+    monthsRange(startKey, endKey) {
+      const out = [];
+      let y = Number(startKey.slice(0, 4)), m = Number(startKey.slice(5, 7));
+      const ey = Number(endKey.slice(0, 4)), em = Number(endKey.slice(5, 7));
+      while ((y < ey || (y === ey && m <= em)) && out.length < 120) {
+        out.push(y + "-" + String(m).padStart(2, "0"));
+        m++; if (m > 12) { m = 1; y++; }
+      }
+      return out;
+    },
+    fines: (id) => { const m = H.member(id); return m && Array.isArray(m.fines) ? m.fines : []; },
+    finesOutstanding(id) { return H.fines(id).filter(f => f.status !== "paid").reduce((a, f) => a + f.amount, 0); },
+    /* Month-by-month savings from the month the member joined the circle.
+       Exempt months expect nothing and never count as arrears. */
+    savingsHistory(id) {
+      const empty = { months: [], arrears: 0, unpaidMonths: 0, expectedToDate: 0, totalPaid: 0, fines: [], finesOutstanding: 0, exempt: null, monthly: 0, startKey: null };
+      const s = H.sacco(); if (!s || !s.circle) return empty;
+      const m = H.member(id); if (!m) return empty;
+      const monthly = s.circle.expectedMonthly || 0;
+      const nowKey = H.monthKey(new Date());
+      const joinedKey = H.monthKey(m.joined || s.circle.created || new Date());
+      const startKey = joinedKey > nowKey ? nowKey : joinedKey;
+      const exemptFrom = m.exempt ? H.monthKey(m.exempt.from || m.exempt.date || new Date()) : null;
+      const tx = (s.transactions || []).filter(t => t.memberId === id && t.type === "contribution");
+      const months = H.monthsRange(startKey, nowKey).map(key => {
+        const list = tx.filter(t => H.periodKey(t) === key);
+        const paid = list.filter(t => t.status === "paid" || t.status === "partial").reduce((a, t) => a + t.amount, 0);
+        const pending = list.filter(t => t.status === "pending" || t.status === "queried").reduce((a, t) => a + t.amount, 0);
+        const exempt = !!exemptFrom && key >= exemptFrom;
+        let status;
+        if (exempt) status = "exempt";
+        else if (monthly > 0 && paid >= monthly) status = "paid";
+        else if (paid > 0) status = "partial";
+        else if (pending > 0) status = "pending";
+        else status = key === nowKey ? "due" : "unpaid";
+        return { key, label: H.monthLabel(key), expected: exempt ? 0 : monthly, paid, pending, status, exempt };
+      });
+      const due = months.filter(x => x.key < nowKey && !x.exempt);
+      const fines = H.fines(id).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return {
+        months, startKey, monthly,
+        arrears: due.reduce((a, x) => a + Math.max(0, x.expected - x.paid), 0),
+        unpaidMonths: due.filter(x => x.paid < x.expected).length,
+        expectedToDate: months.reduce((a, x) => a + x.expected, 0),
+        totalPaid: months.reduce((a, x) => a + x.paid, 0),
+        fines, finesOutstanding: fines.filter(f => f.status !== "paid").reduce((a, f) => a + f.amount, 0),
+        exempt: m.exempt || null,
+      };
     },
   };
   window.H = H;
