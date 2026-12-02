@@ -7,7 +7,7 @@
   /* S() = the SACCO this device is signed into. Pre-login views get a safe empty shape. */
   const EMPTY_SACCO = { id: null, circle: null, members: [], transactions: [], loans: [], meetings: [], requests: [], proposals: [], notifications: [], audit: [], reconciliation: { cash: 0, mobile: 0, bank: 0, lastDate: null } };
   const S = () => H.sacco() || EMPTY_SACCO;
-  const UI = { finFilter: "all", finSearch: "", finSort: "new", memSearch: "", chartRange: 3, loginRole: "member", loanFilter: "all", joinCode: "", joinFound: false, joinSacco: null };
+  const UI = { finFilter: "all", finSearch: "", finSort: "new", memSearch: "", chartRange: 3, loginRole: "member", loanFilter: "all", joinCode: "", joinFound: false, joinSacco: null, contributePeriod: null, contributeAmount: null };
 
   /* ---------- small view helpers ---------- */
   const avatar = (m, size) => `<span class="avatar ${size || ""} av-${m.color % 6}">${esc(H.initials(m.name))}</span>`;
@@ -50,22 +50,23 @@
     </${tag}>`;
   }
   const monthPill = (st) => st === "paid" ? pill("paid") : st === "partial" ? pill("partial", "Part paid") : st === "pending" ? pill("pending", "Pending") : st === "exempt" ? pill("grey", "Exempt") : st === "due" ? pill("amber", "Due this month") : pill("red", "Not paid");
-  function monthRow(mo) {
+  function monthRow(mo, canClear) {
     const st = mo.status;
-    const note = st === "exempt" ? "Exempt — no saving expected" : st === "paid" ? "Paid in full" : st === "partial" ? "Paid " + H.fmt(mo.paid) + " of " + H.fmt(mo.expected) : st === "pending" ? H.fmt(mo.pending) + " waiting for verification" : st === "due" ? "Expected " + H.fmt(mo.expected) + " this month" : "Expected " + H.fmt(mo.expected);
+    const short = Math.max(0, mo.expected - mo.paid);
+    const note = st === "exempt" ? "Exempt — no saving expected" : st === "paid" ? "Paid in full" : st === "partial" ? "Paid " + H.fmt(mo.paid) + " of " + H.fmt(mo.expected) + " · " + H.fmt(short) + " remaining" : st === "pending" ? H.fmt(mo.pending) + " waiting for verification" : st === "due" ? "Expected " + H.fmt(mo.expected) + " this month" : "Expected " + H.fmt(mo.expected);
     const amt = st === "paid" || st === "partial" ? mo.paid : st === "exempt" ? 0 : mo.expected;
     const amtCls = st === "paid" ? "green-t" : st === "exempt" ? "grey-t" : st === "unpaid" ? "red-t" : "amber-t";
     return `<div class="row">
       <span class="ico ${st === "paid" ? "g" : st === "exempt" ? "n" : st === "unpaid" ? "r" : "a"}">${ic(st === "exempt" ? "check" : "coins")}</span>
       <span class="body"><span class="t1">${esc(mo.label)}</span><div class="t2">${esc(note)}</div></span>
-      <span class="right"><div class="amt ${amtCls}" style="font-size:13px">${H.fmt(amt)}</div>${monthPill(st)}</span>
+      <span class="right"><div class="amt ${amtCls}" style="font-size:13px">${H.fmt(amt)}</div>${monthPill(st)}${canClear && (st === "unpaid" || st === "partial" || st === "due") ? `<button class="see-all" style="display:block;margin:4px 0 0 auto" data-action="clear-month" data-period="${mo.key}">Clear ${H.fmt(mo.expected - mo.paid)}</button>` : ""}</span>
     </div>`;
   }
   function fineRow(f, memberId, canPay) {
     return `<div class="row">
       <span class="ico ${f.status === "paid" ? "g" : "a"}">${ic("warn")}</span>
       <span class="body"><span class="t1">${esc(f.reason)}</span><div class="t2">${H.date(f.date)}${f.status === "paid" ? " · paid " + H.date(f.paidDate || f.date) : ""}</div></span>
-      <span class="right"><div class="amt ${f.status === "paid" ? "grey-t" : "red-t"}" style="font-size:13px">${H.fmt(f.amount)}</div>${f.status === "paid" ? pill("paid") : pill("red", "Unpaid")}${canPay && f.status !== "paid" ? `<button class="see-all" style="margin-top:4px" data-action="fine-pay" data-member="${memberId}" data-id="${f.id}">Mark paid</button>` : ""}</span>
+      <span class="right"><div class="amt ${f.status === "paid" ? "grey-t" : "red-t"}" style="font-size:13px">${H.fmt(f.amount)}</div>${f.status === "paid" ? pill("paid") : pill("red", "Unpaid")}${canPay && f.status !== "paid" ? `<button class="see-all" style="display:block;margin:4px 0 0 auto" data-action="fine-pay" data-member="${memberId}" data-id="${f.id}">Mark paid</button>` : ""}</span>
     </div>`;
   }
   function loanRow(l) {    const m = H.member(l.memberId);
@@ -420,7 +421,7 @@
       ${sh.finesOutstanding ? `<div class="card">${label("Fines unpaid")}${money(sh.finesOutstanding, "red-t", "md")}<div class="hint">See the fines list below for the reasons.</div></div>` : ""}
       <div class="btn-row"><button class="btn primary sm" data-action="go" data-go="contribute">${ic("coins")} Contribute</button><button class="btn outline sm" data-action="go" data-go="loans">${ic("wallet")} My loan</button></div>
       ${section("Month by month", sh.unpaidMonths ? `<span class="hint" style="margin:0">${H.fmt(sh.arrears)} not paid</span>` : "")}
-      <div class="list">${rows.map(monthRow).join("") || '<div class="empty">No months yet.</div>'}</div>
+      <div class="list">${rows.map(mo => monthRow(mo, true)).join("") || '<div class="empty">No months yet.</div>'}</div>
       ${section("Fines")}
       <div class="list">${sh.fines.map(f => fineRow(f, u.id, false)).join("") || '<div class="empty">No fines — good standing.</div>'}</div>
       ${section("Payment entries")}
@@ -434,17 +435,25 @@
     const recent = s.transactions.filter(x => x.memberId === u.id && x.type === "contribution").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2);
     const nowMonth = H.monthKey(new Date());
     const today = new Date().toISOString().slice(0, 10);
+    const sh = H.savingsHistory(u.id);
+    const targetKey = UI.contributePeriod || nowMonth;
+    const target = sh.months.find(m => m.key === targetKey) || null;
+    const outstanding = target ? Math.max(0, target.expected - target.paid) : 0;
+    const prefill = UI.contributeAmount || outstanding || s.circle.expectedMonthly;
+    UI.contributePeriod = null; UI.contributeAmount = null;
     return `<div class="page">
       ${backHdr("Contribute", new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" }), "home")}
       <div class="glass">${label("Expected this month")}${money(s.circle.expectedMonthly, "white-t", "big")}<div class="hint">Deadline: Friday, before the meeting</div></div>
+      ${target && target.status !== "paid" && target.status !== "exempt" ? `<div class="card">${label("Clearing " + target.label)}<div class="kv" style="padding:0"><span class="k">Expected</span><span class="v">${H.fmt(target.expected)}</span></div><div class="kv" style="padding:4px 0 0"><span class="k">Already paid</span><span class="v green-t">${H.fmt(target.paid)}</span></div><div class="kv" style="padding:4px 0 0"><span class="k">Still to pay</span><span class="v ${outstanding ? "red-t" : "green-t"}">${H.fmt(outstanding)}</span></div></div>` : ""}
       <form data-form="contribute" style="display:flex;flex-direction:column;gap:14px">
-        <div class="field">${label("Amount (UGX)")}<input class="input" name="amount" inputmode="numeric" value="${s.circle.expectedMonthly.toLocaleString("en-US")}" required style="font-size:18px;font-weight:700"></div>
+        <div class="field">${label("Amount (UGX)")}<input class="input" name="amount" inputmode="numeric" value="${prefill.toLocaleString("en-US")}" required style="font-size:18px;font-weight:700"></div>
         <div class="grid2">
-          <div class="field">${label("For month")}<input class="input" name="period" type="month" max="${nowMonth}" min="${H.monthKey(u.joined)}" value="${nowMonth}" required></div>
+          <div class="field">${label("For month")}<input class="input" name="period" type="month" max="${nowMonth}" min="${H.monthKey(u.joined)}" value="${targetKey}" required></div>
           <div class="field">${label("Date paid")}<input class="input" name="paidOn" type="date" max="${today}" value="${today}" required></div>
         </div>
-        <div class="hint" style="margin:-6px 0 0">Paying late or catching up? Choose the month this payment is for and the day you paid it.</div>
+        <div class="hint" style="margin:-6px 0 0">Paying less than the expected amount? Enter what you paid — the balance stays open and you can clear it later. Paying late? Choose the month it belongs to.</div>
         <div class="field">${label("Method")}<input type="hidden" name="method" value="Mobile money"><div class="seg" data-seg="method">${["Cash", "Mobile money", "Bank"].map(m => `<button type="button" data-action="seg-pick" data-val="${m}" class="${m === "Mobile money" ? "on" : ""}">${m}</button>`).join("")}</div></div>
+        <div class="field">${label("Receipt or evidence (optional)")}<input class="input" name="receipt" type="file" accept="image/*"><div class="hint">Photo of the MoMo message, bank slip or handwritten receipt.</div></div>
         <div class="field">${label("Note (optional)")}<input class="input" name="note" placeholder="e.g. Sent via MTN MoMo"></div>
         <div class="form-error" id="form-error" hidden></div>
         ${section("My recent contributions")}
@@ -554,7 +563,7 @@
         ${sh.exempt ? `<button class="btn outline sm" data-action="exempt-clear" data-id="${m.id}">Remove exemption</button>` : `<button class="btn outline sm" data-action="exempt-set" data-id="${m.id}">Exempt from saving</button>`}
       </div>` : ""}
       ${section("Savings by month", `<span class="hint" style="margin:0">${H.fmt(sh.arrears)} not paid</span>`)}
-      <div class="list">${sh.months.slice().reverse().map(monthRow).join("") || '<div class="empty">No months yet.</div>'}</div>
+      <div class="list">${sh.months.slice().reverse().map(mo => monthRow(mo)).join("") || '<div class="empty">No months yet.</div>'}</div>
       ${sh.fines.length ? `${section("Fines")}<div class="list">${sh.fines.map(f => fineRow(f, m.id, H.role() === "secretary")).join("")}</div>` : ""}
       ${H.role() === "secretary" && m.role !== "secretary" ? `<div class="field">${label("Role (secretary only)")}<select class="input" data-change="member-role" data-id="${m.id}">
         ${["member", "treasurer", "chairperson"].map(r => `<option value="${r}" ${m.role === r ? "selected" : ""}>${r[0].toUpperCase() + r.slice(1)}</option>`).join("")}
@@ -859,7 +868,10 @@
         <div class="kv"><span class="k">Date</span><span class="v">${H.date(t.date)}</span></div>
         ${rec ? `<div class="kv"><span class="k">Recorded by</span><span class="v">${esc(rec.name)}</span></div>` : ""}
         ${t.note ? `<div class="kv"><span class="k">Note</span><span class="v" style="font-weight:600;text-align:right;max-width:60%">${esc(t.note)}</span></div>` : ""}
+        ${t.verifyNote ? `<div class="kv"><span class="k">Verification note</span><span class="v" style="font-weight:600;text-align:right;max-width:60%">${esc(t.verifyNote)}</span></div>` : ""}
+        ${t.verifiedAt ? `<div class="kv"><span class="k">Verified</span><span class="v">${H.date(t.verifiedAt)}${t.verifiedBy ? " · " + esc(H.member(t.verifiedBy) ? H.member(t.verifiedBy).name : "") : ""}</span></div>` : ""}
       </div>
+      ${t.receipt ? `<div style="margin-top:4px">${label("Receipt / evidence")}<img src="${t.receipt}" alt="Receipt for this payment" style="width:100%;border-radius:12px;display:block;margin-top:6px"><a class="see-all" style="display:inline-block;margin-top:6px" href="${t.receipt}" download="${esc(t.receiptName || "receipt.jpg")}">Download receipt</a></div>` : ""}
       ${t.status === "pending" && H.role() === "treasurer" ? `<button class="btn primary" data-action="verify-tx" data-id="${t.id}">Verify payment</button>` : ""}
       ${t.status === "pending" && H.role() === "secretary" ? `<button class="btn danger" data-action="delete-tx" data-id="${t.id}">Delete record</button>` : ""}
       <button class="btn outline sm" data-action="close-sheet">Close</button>`);
@@ -1008,9 +1020,37 @@
     const el = $("#form-error");
     if (el) { el.textContent = msg; el.hidden = false; el.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
   }
+  function compressImage(file, done) {
+    if (!file.type || file.type.indexOf("image/") !== 0) return formError("Choose a photo of the receipt (JPG or PNG).");
+    if (file.size > 10 * 1024 * 1024) return formError("That photo is too large — choose one under 10 MB.");
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(img.width * scale));
+        cv.height = Math.max(1, Math.round(img.height * scale));
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        done(cv.toDataURL("image/jpeg", 0.6));
+      };
+      img.onerror = () => formError("Could not read that photo. Try another.");
+      img.src = reader.result;
+    };
+    reader.onerror = () => formError("Could not read that file. Try another.");
+    reader.readAsDataURL(file);
+  }
 
   const actions = {
     go: (el) => { UI.recordMember = el.dataset.member || null; closeSheet(); go(el.dataset.go); },
+    "clear-month": (el) => {
+      const u = H.user(); if (!u) return;
+      const mo = H.savingsHistory(u.id).months.find(x => x.key === el.dataset.period);
+      if (!mo) return;
+      UI.contributePeriod = mo.key;
+      UI.contributeAmount = Math.max(0, mo.expected - mo.paid);
+      closeSheet(); go("contribute");
+    },
     "close-sheet": () => closeSheet(),
     "toggle-pw": (el) => { const inp = $("input", el.parentElement); inp.type = inp.type === "password" ? "text" : "password"; },
     "login-role": (el) => { UI.loginRole = el.dataset.role; render(); },
@@ -1114,20 +1154,18 @@
     },
     "verify-tx": (el) => {
       const t = S().transactions.find(x => x.id === el.dataset.id); if (!t) return;
-      const verifier = H.user();
-      const when = new Date().toISOString();
-      t.status = "paid"; t.verifiedBy = verifier ? verifier.id : null; t.verifiedAt = when;
-      if (!Array.isArray(S().verifications)) S().verifications = [];
-      S().verifications.unshift({ id: Store.uid(), transactionId: t.id, memberId: t.memberId || null, status: "paid", verifiedBy: verifier ? verifier.id : null, note: TX_META[t.type].name + " " + H.fmt(t.amount), date: when });
-      if (t.type === "repayment" && t.memberId) {
-        const loan = S().loans.find(l => l.memberId === t.memberId && (l.status === "active" || l.status === "overdue" || l.status === "approved"));
-        if (loan) { loan.balance = Math.max(0, loan.balance - t.amount); if (loan.balance === 0) { loan.status = "cleared"; } else if (loan.status === "overdue" && new Date(loan.due) > new Date()) loan.status = "active"; }
-      }
-      Store.save();
       const m = t.memberId ? H.member(t.memberId) : null;
-      H.audit(`${H.user().name} verified ${TX_META[t.type].name.toLowerCase()}${m ? " — " + m.name : ""}, ${H.fmt(t.amount)}`);
-      H.notify(`Verified: ${TX_META[t.type].name} ${H.fmt(t.amount)}${m ? " — " + m.name : ""}.`);
-      closeSheet(); toast("Verified — " + H.fmt(t.amount)); render();
+      openSheet(`<h3>Verify payment</h3>
+        <div class="glass">${label("Recorded amount")}${money(t.amount, "white-t", "big")}<div class="hint">${m ? esc(m.name) + " · " : ""}${esc(TX_META[t.type].name)}${t.type === "contribution" ? " · " + H.monthLabel(H.periodKey(t)) : ""}</div></div>
+        <form data-form="verify-tx" data-id="${t.id}" style="display:flex;flex-direction:column;gap:12px">
+          ${t.type === "contribution" ? `<div class="hint" style="margin:0">If the member paid less than the expected monthly amount, enter what was actually received — the balance stays open for them to clear.</div>` : ""}
+          <div class="field">${label("Amount received (UGX)")}<input class="input" name="amount" inputmode="numeric" value="${t.amount.toLocaleString("en-US")}" required></div>
+          ${t.receipt ? `<div class="hint" style="margin:0">The member attached a receipt — it is kept unless you attach a new one.</div>` : ""}
+          <div class="field">${label("Receipt or evidence (optional)")}<input class="input" name="receipt" type="file" accept="image/*"><div class="hint">A photo of the receipt, SMS or deposit slip. It is kept with this payment.</div></div>
+          <div class="field">${label("Reference or note (optional)")}<input class="input" name="note" placeholder="e.g. MoMo ref 123456, slip #0452"></div>
+          <div class="form-error" id="form-error" hidden></div>
+          <button class="btn primary" type="submit">Confirm verified</button>
+        </form>`);
     },
     "query-tx": (el) => {
       const t = S().transactions.find(x => x.id === el.dataset.id); if (!t) return;
@@ -1353,11 +1391,18 @@
       if (period > H.monthKey(new Date())) return formError("Choose a month up to this month.");
       const paidOn = f.paidOn && f.paidOn.value ? new Date(f.paidOn.value + "T12:00:00") : new Date();
       if (isNaN(paidOn)) return formError("Pick the date you paid.");
-      s.transactions.push({ id: Store.uid(), type: "contribution", memberId: u.id, amount, method: f.method.value, date: paidOn.toISOString(), period, status: "pending", note: f.note.value.trim(), recordedBy: u.id });
-      Store.save();
-      H.audit(`${u.name} submitted contribution ${H.fmt(amount)} for ${H.monthLabel(period)} (${f.method.value})`);
-      H.notify(`Your contribution of ${H.fmt(amount)} for ${H.monthLabel(period)} is pending verification.`);
-      toast("Contribution submitted — pending verification"); go("passbook");
+      const file = f.receipt && f.receipt.files ? f.receipt.files[0] : null;
+      const commit = (receipt) => {
+        const tx = { id: Store.uid(), type: "contribution", memberId: u.id, amount, method: f.method.value, date: paidOn.toISOString(), period, status: "pending", note: f.note.value.trim(), recordedBy: u.id };
+        if (receipt) { tx.receipt = receipt; tx.receiptName = file.name; }
+        s.transactions.push(tx);
+        Store.save();
+        H.audit(`${u.name} submitted contribution ${H.fmt(amount)} for ${H.monthLabel(period)} (${f.method.value})${receipt ? " with evidence" : ""}`);
+        H.notify(`Your contribution of ${H.fmt(amount)} for ${H.monthLabel(period)} is pending verification.`);
+        toast("Contribution submitted — pending verification"); go("passbook");
+      };
+      if (!file) return commit(null);
+      compressImage(file, commit);
     },
     "loan-finalize": (f, form) => {
       const l = S().loans.find(x => x.id === form.dataset.id); if (!l) return;
@@ -1441,6 +1486,34 @@
       H.audit(`${H.user().name} exempted ${m.name} from monthly savings — ${reason}`);
       H.notify(`You are exempted from monthly savings from this month. Reason: ${reason}.`, [m.id]);
       closeSheet(); toast(m.name + " exempted from saving"); render();
+    },
+    "verify-tx": (f, form) => {
+      const t = S().transactions.find(x => x.id === form.dataset.id); if (!t) return;
+      const amount = num(f.amount.value);
+      if (amount < 1) return formError("Enter the amount actually received.");
+      const file = f.receipt && f.receipt.files ? f.receipt.files[0] : null;
+      const note = f.note.value.trim();
+      const commit = (receipt) => {
+        const verifier = H.user();
+        const when = new Date().toISOString();
+        t.amount = amount;
+        t.status = "paid"; t.verifiedBy = verifier ? verifier.id : null; t.verifiedAt = when;
+        if (receipt) { t.receipt = receipt; t.receiptName = file.name; }
+        if (note) t.verifyNote = note;
+        if (!Array.isArray(S().verifications)) S().verifications = [];
+        S().verifications.unshift({ id: Store.uid(), transactionId: t.id, memberId: t.memberId || null, status: "paid", verifiedBy: verifier ? verifier.id : null, note: TX_META[t.type].name + " " + H.fmt(amount) + (receipt ? " — receipt attached" : ""), date: when });
+        if (t.type === "repayment" && t.memberId) {
+          const loan = S().loans.find(l => l.memberId === t.memberId && (l.status === "active" || l.status === "overdue" || l.status === "approved"));
+          if (loan) { loan.balance = Math.max(0, loan.balance - amount); if (loan.balance === 0) { loan.status = "cleared"; } else if (loan.status === "overdue" && new Date(loan.due) > new Date()) loan.status = "active"; }
+        }
+        Store.save();
+        const m = t.memberId ? H.member(t.memberId) : null;
+        H.audit(`${H.user().name} verified ${TX_META[t.type].name.toLowerCase()}${m ? " — " + m.name : ""}, ${H.fmt(amount)}${receipt ? " with evidence" : ""}`);
+        H.notify(`Verified: ${TX_META[t.type].name} ${H.fmt(amount)}${m ? " — " + m.name : ""}.`);
+        closeSheet(); toast("Verified — " + H.fmt(amount)); render();
+      };
+      if (!file) return commit(null);
+      compressImage(file, commit);
     },
     "loan-apply": (f) => {
       const s = S(); const u = H.user();
