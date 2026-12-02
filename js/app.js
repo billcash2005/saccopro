@@ -448,7 +448,7 @@
       <form data-form="contribute" style="display:flex;flex-direction:column;gap:14px">
         <div class="field">${label("Amount (UGX)")}<input class="input" name="amount" inputmode="numeric" value="${prefill.toLocaleString("en-US")}" required style="font-size:18px;font-weight:700"></div>
         <div class="grid2">
-          <div class="field">${label("For month")}<input class="input" name="period" type="month" max="${nowMonth}" min="${H.monthKey(u.joined)}" value="${targetKey}" required></div>
+          <div class="field">${label("For month")}<input class="input" name="period" type="month" max="${nowMonth}" value="${targetKey}" required></div>
           <div class="field">${label("Date paid")}<input class="input" name="paidOn" type="date" max="${today}" value="${today}" required></div>
         </div>
         <div class="hint" style="margin:-6px 0 0">Paying less than the expected amount? Enter what you paid — the balance stays open and you can clear it later. Paying late? Choose the month it belongs to.</div>
@@ -1387,7 +1387,6 @@
       if (amount < 1000) return formError("Enter an amount of at least UGX 1,000.");
       const s = S(); const u = H.user();
       const period = f.period && f.period.value ? f.period.value : H.monthKey(new Date());
-      if (period < H.monthKey(u.joined)) return formError("You were not yet a member in that month.");
       if (period > H.monthKey(new Date())) return formError("Choose a month up to this month.");
       const paidOn = f.paidOn && f.paidOn.value ? new Date(f.paidOn.value + "T12:00:00") : new Date();
       if (isNaN(paidOn)) return formError("Pick the date you paid.");
@@ -1539,7 +1538,6 @@
       let when = new Date(); let period = null;
       if (type === "contribution") {
         period = f.period && f.period.value ? f.period.value : H.monthKey(new Date());
-        if (m && period < H.monthKey(m.joined)) return formError("That month is before " + m.name.split(" ")[0] + " joined the circle.");
         if (period > H.monthKey(new Date())) return formError("You cannot record savings for a future month.");
         if (f.paidOn && f.paidOn.value) {
           const d = new Date(f.paidOn.value + "T12:00:00");

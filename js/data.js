@@ -307,9 +307,13 @@
       const monthly = s.circle.expectedMonthly || 0;
       const nowKey = H.monthKey(new Date());
       const joinedKey = H.monthKey(m.joined || s.circle.created || new Date());
-      const startKey = joinedKey > nowKey ? nowKey : joinedKey;
-      const exemptFrom = m.exempt ? H.monthKey(m.exempt.from || m.exempt.date || new Date()) : null;
       const tx = (s.transactions || []).filter(t => t.memberId === id && t.type === "contribution");
+      /* History starts at the join month, or earlier when the member backfills
+         months saved before they started using the app. */
+      const firstKey = tx.reduce((min, t) => { const k = H.periodKey(t); return !min || k < min ? k : min; }, null);
+      let startKey = firstKey && firstKey < joinedKey ? firstKey : joinedKey;
+      if (startKey > nowKey) startKey = nowKey;
+      const exemptFrom = m.exempt ? H.monthKey(m.exempt.from || m.exempt.date || new Date()) : null;
       const months = H.monthsRange(startKey, nowKey).map(key => {
         const list = tx.filter(t => H.periodKey(t) === key);
         const paid = list.filter(t => t.status === "paid" || t.status === "partial").reduce((a, t) => a + t.amount, 0);
