@@ -23,7 +23,7 @@
   /* The APK lives beside index.html on the web deploy; inside the Android
      WebView there is nothing to download, so the link is hidden there. */
   const isNativeApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-  const apkBtn = () => isNativeApp() ? "" : `<a class="btn tint" href="SaccoPro.apk" download="SaccoPro.apk" style="text-decoration:none">${ic("download")} Download Android app (APK)</a>`;
+  const apkBtn = () => isNativeApp() ? "" : `<a class="btn tint" href="/SaccoPro.apk" type="application/vnd.android.package-archive" download="SaccoPro.apk" target="_blank" rel="noopener" style="text-decoration:none">${ic("download")} Download Android app (APK)</a>`;
   const cloudStatusLine = () => {
     if (!window.Cloud) return "Local mode";
     const s = Cloud.status;
@@ -167,7 +167,7 @@
       <div class="hint center">One phone and password works in every circle you belong to — you'll pick the circle to open.</div>
       <div class="divider"></div>
       <div class="hint center">New here? <a href="#/create">Create a SACCO</a> or <a href="#/join">join with a code</a>.</div>
-      ${isNativeApp() ? "" : `<div class="hint center" style="margin-top:8px"><a href="SaccoPro.apk" download="SaccoPro.apk">Download the Android app (APK)</a></div>`}
+      ${isNativeApp() ? "" : `<div class="hint center" style="margin-top:8px"><a href="/SaccoPro.apk" type="application/vnd.android.package-archive" download="SaccoPro.apk" target="_blank" rel="noopener">Download the Android app (APK)</a></div>`}
     </div>`;
   };
 
@@ -851,7 +851,7 @@
         <button class="row" data-action="go" data-go="reports"><span class="ico n">${ic("chart")}</span><span class="body"><span class="t1">Reports</span></span>${ic("back", "chev")}</button>
         <button class="row" data-action="go" data-go="audit"><span class="ico n">${ic("history")}</span><span class="body"><span class="t1">Audit history</span></span>${ic("back", "chev")}</button>
         <button class="row" data-action="go" data-go="privacy"><span class="ico n">${ic("shield")}</span><span class="body"><span class="t1">Privacy &amp; terms</span></span>${ic("back", "chev")}</button>
-        ${isNativeApp() ? "" : `<a class="row" href="SaccoPro.apk" download="SaccoPro.apk" style="text-decoration:none;color:inherit"><span class="ico g">${ic("download")}</span><span class="body"><span class="t1">Download Android app</span><div class="t2">APK installer for your phone</div></span>${ic("back", "chev")}</a>`}
+        ${isNativeApp() ? "" : `<a class="row" href="/SaccoPro.apk" type="application/vnd.android.package-archive" download="SaccoPro.apk" target="_blank" rel="noopener" style="text-decoration:none;color:inherit"><span class="ico g">${ic("download")}</span><span class="body"><span class="t1">Download Android app</span><div class="t2">APK installer for your phone</div></span>${ic("back", "chev")}</a>`}
       </div>
       ${section("Account")}
       <div class="list">
@@ -862,7 +862,7 @@
       <div class="hint" style="margin-top:-6px">You're logged in as ${esc(u.name)} (${esc(u.role)}). Each role sees only its own tools.</div>
       <div class="spacer"></div>
       <button class="btn danger sm" data-action="logout">Log out</button>
-      <div class="hint center">SaccoPro v3.2.2 · Save · Grow · Prosper</div>
+      <div class="hint center">SaccoPro v3.2.3 · Save · Grow · Prosper</div>
       <div class="hint center" style="margin-top:2px">${cloudStatusLine()}</div>
     </div>${tabbar("more")}`;
   };
