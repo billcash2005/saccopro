@@ -155,11 +155,11 @@
       <form data-form="login" style="display:flex;flex-direction:column;gap:14px">
         <div class="field">${label("Phone or username")}<input class="input" name="login" placeholder="700 000 000 or grace.nakato" required autocomplete="username"></div>
         <div class="field">${label("Password")}<div class="input-wrap"><input class="input" name="password" type="password" placeholder="Your password" required autocomplete="current-password"><button type="button" class="eye" data-action="toggle-pw">${ic("eye")}</button></div></div>
-        ${staff ? `<div class="field">${label("Circle ID")}<input class="input" name="circleId" placeholder="CIRC-000000" required style="letter-spacing:2px"><div class="hint">Your secretary shares this with the leadership team.</div></div>` : ""}
+        ${staff ? `<div class="field">${label("Circle ID (optional)")}<input class="input" name="circleId" placeholder="CIRC-000000" style="letter-spacing:2px"><div class="hint">Leave blank to open any circle where you are staff. Your secretary shares this ID with the leadership team.</div></div>` : ""}
         <div class="form-error" id="form-error" hidden></div>
         <button class="btn primary" type="submit">Log in as ${staff ? "Staff" : "Member"}</button>
       </form>
-      <div class="hint center">Staff (secretary, treasurer, chairperson) log in with the Circle ID.</div>
+      <div class="hint center">One phone and password works in every circle you belong to — you'll pick the circle to open.</div>
       <div class="divider"></div>
       <div class="hint center">New here? <a href="#/create">Create a SACCO</a> or <a href="#/join">join with a code</a>.</div>
     </div>`;
@@ -223,7 +223,10 @@
         ${H.role() === "secretary" && req ? `<button class="banner amber" style="margin-top:12px" data-action="go" data-go="requests"><span class="warn-ico">${ic("members")}</span><span class="grow">${req} membership request${req > 1 ? "s" : ""} waiting</span><span class="link">&#8594;</span></button>` : ""}
         <button class="btn outline sm" style="margin-top:12px" data-action="go" data-go="home">Open circle</button>
       </div>
-      <button class="btn ghost" data-action="go" data-go="join">Join another Circle</button>
+      <div class="btn-row">
+        <button class="btn ghost" data-action="go" data-go="join">Join another Circle</button>
+        <button class="btn ghost" data-action="switch-sacco">${ic("swap")} Switch circle</button>
+      </div>
     </div>${tabbar("")}`;
   };
 
@@ -287,6 +290,7 @@
         <button class="tile horiz" data-action="go" data-go="record/repayment">${ic("wallet")} Record repayment</button>
         <button class="tile horiz" data-action="loan-record">${ic("coins")} Record a loan given out</button>
         <button class="tile horiz" data-action="go" data-go="meeting-new">${ic("meetings")} Create meeting</button>
+        <button class="tile horiz" data-action="go" data-go="passbook">${ic("book")} My savings</button>
       </div>
       ${section("Needs attention")}
       <div class="grid3">
@@ -330,6 +334,7 @@
         <button class="tile" data-action="go" data-go="finance">${ic("book")} Financial ledger</button>
         <button class="tile" data-action="go" data-go="reports">${ic("chart")} Reports</button>
         <button class="tile" data-action="go" data-go="audit">${ic("history")} Audit history</button>
+        <button class="tile" data-action="go" data-go="passbook">${ic("book")} My savings</button>
       </div>
     </div>`;
   }
@@ -365,6 +370,7 @@
         <button class="row" data-action="go" data-go="proposals"><span class="ico n">${ic("gavel")}</span><span class="body"><span class="t1">Voting &amp; proposals</span></span>${ic("back", "chev")}</button>
         <button class="row" data-action="go" data-go="constitution"><span class="ico n">${ic("book")}</span><span class="body"><span class="t1">Circle constitution</span></span>${ic("back", "chev")}</button>
         <button class="row" data-action="go" data-go="decisions"><span class="ico n">${ic("gavel")}</span><span class="body"><span class="t1">Meeting decisions</span></span>${ic("back", "chev")}</button>
+        <button class="row" data-action="go" data-go="passbook"><span class="ico g">${ic("book")}</span><span class="body"><span class="t1">My savings</span><div class="t2">Your own contributions and months</div></span>${ic("back", "chev")}</button>
       </div>
       ${section("Reports")}
       <div class="list">${reportRows()}</div>
@@ -841,10 +847,15 @@
         <button class="row" data-action="go" data-go="privacy"><span class="ico n">${ic("shield")}</span><span class="body"><span class="t1">Privacy &amp; terms</span></span>${ic("back", "chev")}</button>
       </div>
       ${section("Account")}
+      <div class="list">
+        <button class="row" data-action="go" data-go="passbook"><span class="ico g">${ic("book")}</span><span class="body"><span class="t1">My savings</span><div class="t2">Your own contributions, months and fines</div></span>${ic("back", "chev")}</button>
+        <button class="row" data-action="switch-sacco"><span class="ico n">${ic("swap")}</span><span class="body"><span class="t1">Switch circle</span><div class="t2">Open another SACCO you belong to</div></span>${ic("back", "chev")}</button>
+        <button class="row" data-action="change-password"><span class="ico n">${ic("shield")}</span><span class="body"><span class="t1">Change password</span><div class="t2">${esc(u.role[0].toUpperCase() + u.role.slice(1))} account</div></span>${ic("back", "chev")}</button>
+      </div>
       <div class="hint" style="margin-top:-6px">You're logged in as ${esc(u.name)} (${esc(u.role)}). Each role sees only its own tools.</div>
       <div class="spacer"></div>
       <button class="btn danger sm" data-action="logout">Log out</button>
-      <div class="hint center">SaccoPro v3.0.0 · Save · Grow · Prosper</div>
+      <div class="hint center">SaccoPro v3.2.0 · Save · Grow · Prosper</div>
       <div class="hint center" style="margin-top:2px">${cloudStatusLine()}</div>
     </div>${tabbar("more")}`;
   };
@@ -1138,6 +1149,37 @@
       else fallbackCopy(text, done);
     },
     logout: () => { Store.state.session = null; Store.activeSaccoId = null; Store.save(); UI.joinFound = false; UI.joinCode = ""; UI.joinSacco = null; go("welcome"); },
+    "switch-sacco": () => {
+      const u = H.user(); if (!u) return;
+      openSheet(`<h3>Switch circle</h3>
+        <div class="hint">Enter the phone or username and password of the other circle. It opens with the role you hold there.</div>
+        <form data-form="switch-circle" style="display:flex;flex-direction:column;gap:12px">
+          <div class="field">${label("Phone or username")}<input class="input" name="login" value="${esc(u.username || u.phone)}" required autocomplete="username"></div>
+          <div class="field">${label("Password")}<div class="input-wrap"><input class="input" name="password" type="password" required autocomplete="current-password"><button type="button" class="eye" data-action="toggle-pw">${ic("eye")}</button></div></div>
+          <div class="form-error" id="form-error" hidden></div>
+          <button class="btn primary" type="submit">Find my circles</button>
+        </form>
+        <button class="btn outline sm" data-action="close-sheet">Cancel</button>`);
+    },
+    "pick-sacco": (el) => {
+      const sacco = Store.state.saccos.find(s => s.id === el.dataset.sacco);
+      const member = sacco && sacco.members.find(m => m.id === el.dataset.member);
+      if (!sacco || !member) return toast("That circle is no longer available", { type: "error" });
+      enterSacco(sacco, member);
+    },
+    "change-password": () => {
+      const u = H.user(); if (!u) return;
+      openSheet(`<h3>Change password</h3>
+        <div class="hint">If you use the same password in other circles, it changes there too, so switching stays easy.</div>
+        <form data-form="change-password" style="display:flex;flex-direction:column;gap:12px">
+          <div class="field">${label("Current password")}<div class="input-wrap"><input class="input" name="current" type="password" required autocomplete="current-password"><button type="button" class="eye" data-action="toggle-pw">${ic("eye")}</button></div></div>
+          <div class="field">${label("New password")}<div class="input-wrap"><input class="input" name="next" type="password" placeholder="At least 8 characters" required minlength="8" autocomplete="new-password"><button type="button" class="eye" data-action="toggle-pw">${ic("eye")}</button></div></div>
+          <div class="field">${label("Confirm new password")}<div class="input-wrap"><input class="input" name="confirm" type="password" placeholder="Repeat new password" required minlength="8" autocomplete="new-password"><button type="button" class="eye" data-action="toggle-pw">${ic("eye")}</button></div></div>
+          <div class="form-error" id="form-error" hidden></div>
+          <button class="btn primary" type="submit">Change password</button>
+        </form>
+        <button class="btn outline sm" data-action="close-sheet">Cancel</button>`);
+    },
     "circle-settings": () => {
       const c = S(); const canEdit = H.role() === "secretary";
       openSheet(`<h3>Circle settings</h3>
@@ -1272,45 +1314,95 @@
     ta.remove();
   }
 
+  /* ---------- one person, several circles ---------- */
+  /* Every circle keeps its own member record, so the same phone/username and
+     password can unlock a membership in more than one SACCO (with its own role). */
+  function membershipsFor(raw, pw) {
+    const phone = String(raw || "").trim().replace(/^\+256/, "").replace(/\s/g, "");
+    const uname = String(raw || "").trim().toLowerCase();
+    const seen = new Set();
+    const out = [];
+    (Store.state.saccos || []).forEach(sacco => {
+      if (!sacco.circle) return;
+      (sacco.members || []).forEach(m => {
+        const hit = m.phone === phone || (m.username && m.username.toLowerCase() === uname);
+        if (!hit || seen.has(sacco.id + "|" + m.id) || !Auth.verify(pw, m)) return;
+        seen.add(sacco.id + "|" + m.id);
+        out.push({ sacco, member: m });
+      });
+    });
+    return out;
+  }
+  function enterSacco(sacco, member) {
+    Store.state.session = { saccoId: sacco.id, memberId: member.id, role: member.role };
+    Store.activeSaccoId = sacco.id;
+    Store.save();
+    closeSheet();
+    toast("Welcome, " + member.name.split(" ")[0] + " · " + sacco.circle.name);
+    go("home");
+  }
+  function openSaccoPicker(list) {
+    openSheet(`<h3>Choose a circle</h3>
+      <div class="hint">This phone and password belong to more than one circle. Your role is shown for each.</div>
+      <div class="list">${list.map(x => `<button class="row" data-action="pick-sacco" data-sacco="${x.sacco.id}" data-member="${x.member.id}">
+        <span class="ico g">${ic("leaf")}</span>
+        <span class="body"><span class="t1">${esc(x.sacco.circle.name)}</span><div class="t2">${rolePill(x.member.role)} · ${x.sacco.members.length} member${x.sacco.members.length === 1 ? "" : "s"}</div></span>
+        ${ic("back", "chev")}</button>`).join("")}</div>
+      <button class="btn outline sm" data-action="close-sheet">Cancel</button>`);
+  }
+
   /* ---------- forms ---------- */
   const forms = {
     login: (f) => {
       const st = Store.state;
       if (!st.saccos.length) return formError("No circles exist yet. Create your own SACCO from the welcome screen, or join one with a code.");
       const raw = f.login.value.trim();
-      const login = raw.replace(/^\+256/, "").replace(/\s/g, "");
+      const phone = raw.replace(/^\+256/, "").replace(/\s/g, "");
       const uname = raw.toLowerCase();
-      const match = (m) => m.phone === login || (m.username && m.username.toLowerCase() === uname);
+      const nameExists = () => st.saccos.some(s => s.members.some(m => m.phone === phone || (m.username && m.username.toLowerCase() === uname)));
       const pw = f.password.value;
       const staff = UI.loginRole === "staff";
       const isStaffRole = (r) => ["secretary", "treasurer", "chairperson"].includes(r);
+      const all = membershipsFor(raw, pw);
       if (staff) {
         const cid = (f.circleId.value || "").trim().toUpperCase();
-        const sacco = st.saccos.find(s => s.circle && s.circle.id.toUpperCase() === cid);
-        if (!sacco) return formError("No circle found with that Circle ID. Ask your secretary.");
-        const member = sacco.members.find(match);
-        if (!member) return formError("No account found for that phone or username in this circle.");
-        if (!Auth.verify(pw, member)) return formError("Wrong password. Try again or ask your secretary to reset it.");
-        if (!isStaffRole(member.role)) return formError("This account isn't a staff account. Use the Member tab.");
-        st.session = { saccoId: sacco.id, memberId: member.id, role: member.role };
-        Store.activeSaccoId = sacco.id; Store.save();
-        toast("Welcome back, " + member.name.split(" ")[0]); go("home");
-        return;
+        if (cid && !st.saccos.some(s => s.circle && s.circle.id.toUpperCase() === cid)) return formError("No circle found with that Circle ID. Ask your secretary.");
+        const list = all.filter(x => isStaffRole(x.member.role) && (!cid || x.sacco.circle.id.toUpperCase() === cid));
+        if (!list.length) {
+          if (all.length) return formError("This account isn't a staff account. Use the Member tab.");
+          return formError(nameExists() ? "Wrong password. Try again or ask your secretary to reset it." : "No account found for that phone or username.");
+        }
+        if (list.length === 1) return enterSacco(list[0].sacco, list[0].member);
+        return openSaccoPicker(list);
       }
-      let found = null;
-      for (const sacco of st.saccos) {
-        const member = sacco.members.find(match);
-        if (member && Auth.verify(pw, member)) { found = { sacco, member }; break; }
+      if (!all.length) {
+        return formError(nameExists() ? "Wrong password. Try again or ask your secretary to reset it." : "No account found for that phone or username.");
       }
-      if (!found) {
-        const any = st.saccos.some(s => s.members.some(match));
-        return formError(any ? "Wrong password. Try again or ask your secretary to reset it." : "No account found for that phone or username.");
-      }
-      const { sacco, member } = found;
-      if (isStaffRole(member.role)) return formError("Staff log in with the 'As Staff' tab and the Circle ID.");
-      st.session = { saccoId: sacco.id, memberId: member.id, role: member.role };
-      Store.activeSaccoId = sacco.id; Store.save();
-      toast("Welcome back, " + member.name.split(" ")[0]); go("home");
+      if (all.length === 1) return enterSacco(all[0].sacco, all[0].member);
+      openSaccoPicker(all);
+    },
+    "switch-circle": (f) => {
+      const list = membershipsFor(f.login.value, f.password.value);
+      const cur = Store.state.session;
+      const others = cur ? list.filter(x => !(x.sacco.id === cur.saccoId && x.member.id === cur.memberId)) : list;
+      if (!others.length) return formError("No other circle found with those details. Check the phone or username and the password.");
+      if (others.length === 1) return enterSacco(others[0].sacco, others[0].member);
+      openSaccoPicker(others);
+    },
+    "change-password": (f) => {
+      const u = H.user(); if (!u) return;
+      const cur = f.current.value, nw = f.next.value;
+      if (!Auth.verify(cur, u)) return formError("Your current password is not correct.");
+      if (nw.length < 8) return formError("The new password must be at least 8 characters.");
+      if (nw !== f.confirm.value) return formError("The new passwords don't match.");
+      const creds = Auth.credentials(nw);
+      let count = 0;
+      Store.state.saccos.forEach(sc => sc.members.forEach(m => {
+        if (m.phone === u.phone && Auth.verify(cur, m)) { m.salt = creds.salt; m.passwordHash = creds.passwordHash; count++; }
+      }));
+      Store.save();
+      H.audit(`${u.name} changed their password`);
+      closeSheet(); toast("Password changed" + (count > 1 ? " for " + count + " circles" : ""));
     },
     "create-sacco": (f) => {
       try {
@@ -1324,8 +1416,8 @@
         if (!/^\d{9,12}$/.test(phoneRaw)) return formError("Enter a valid phone number (9 to 12 digits).");
         if (pw.length < 8) return formError("Password must be at least 8 characters.");
         if (pw !== f.secPw2.value) return formError("Passwords don't match.");
-        if (st.saccos.some(s => s.members.some(m => m.phone === phoneRaw))) return formError("A member with this phone already exists. Log in instead.");
-        if (st.saccos.some(s => s.members.some(m => m.username && m.username.toLowerCase() === username))) return formError("That username is taken. Choose another.");
+        /* Phone and username are scoped per circle: the same person can run or
+           belong to several SACCOs. */
         const id = "SACCO-" + Math.floor(100000 + Math.random() * 900000);
         const circId = "CIRC-" + Math.floor(100000 + Math.random() * 900000);
         const joinCode = "JOIN-" + Math.floor(10000 + Math.random() * 89999);

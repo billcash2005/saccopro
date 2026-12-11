@@ -1,6 +1,6 @@
 /* SaccoPro web app shell cache. Network-first so a deploy is picked up
    immediately; the cached shell is only used when the network is down. */
-const CACHE = "saccopro-shell-v5";
+const CACHE = "saccopro-shell-v6";
 const SHELL = [
   "./",
   "./index.html",
