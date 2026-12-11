@@ -20,6 +20,10 @@
   const backHdr = (title, sub, back) => `<div class="hdr"><div class="hdr-left"><button class="back-btn" data-action="go" data-go="${back || "home"}" aria-label="Back">${ic("back")}</button><div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div></div></div>`;
   const bellBtn = () => { const un = H.notices().filter(n => !n.read).length; return `<button class="icon-btn" data-action="go" data-go="notifications" aria-label="Notifications">${ic("bell")}${un ? '<span class="dot"></span>' : ""}</button>`; };
   const mainHdr = (title, sub, extra) => `<div class="hdr"><div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}${extra || ""}</div><div class="hdr-right">${bellBtn()}${avatar(H.user() || S().members[0])}</div></div>`;
+  /* The APK lives beside index.html on the web deploy; inside the Android
+     WebView there is nothing to download, so the link is hidden there. */
+  const isNativeApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const apkBtn = () => isNativeApp() ? "" : `<a class="btn tint" href="SaccoPro.apk" download="SaccoPro.apk" style="text-decoration:none">${ic("download")} Download Android app (APK)</a>`;
   const cloudStatusLine = () => {
     if (!window.Cloud) return "Local mode";
     const s = Cloud.status;
@@ -118,6 +122,7 @@
       <button class="btn primary" data-action="go" data-go="create">Create a SACCO &#8594;</button>
       <button class="btn outline" data-action="go" data-go="join">Join with a code</button>
       <button class="btn outline" data-action="go" data-go="login">Log in</button>
+      ${apkBtn()}
       <div class="welcome-foot">Save · Grow · Prosper<br><a href="#/privacy">Privacy</a> · <a href="#/privacy">Terms</a></div>
     </div>`;
   };
@@ -845,6 +850,7 @@
         <button class="row" data-action="go" data-go="reports"><span class="ico n">${ic("chart")}</span><span class="body"><span class="t1">Reports</span></span>${ic("back", "chev")}</button>
         <button class="row" data-action="go" data-go="audit"><span class="ico n">${ic("history")}</span><span class="body"><span class="t1">Audit history</span></span>${ic("back", "chev")}</button>
         <button class="row" data-action="go" data-go="privacy"><span class="ico n">${ic("shield")}</span><span class="body"><span class="t1">Privacy &amp; terms</span></span>${ic("back", "chev")}</button>
+        ${isNativeApp() ? "" : `<a class="row" href="SaccoPro.apk" download="SaccoPro.apk" style="text-decoration:none;color:inherit"><span class="ico g">${ic("download")}</span><span class="body"><span class="t1">Download Android app</span><div class="t2">APK installer for your phone</div></span>${ic("back", "chev")}</a>`}
       </div>
       ${section("Account")}
       <div class="list">
