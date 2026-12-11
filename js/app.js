@@ -861,7 +861,7 @@
       <div class="hint" style="margin-top:-6px">You're logged in as ${esc(u.name)} (${esc(u.role)}). Each role sees only its own tools.</div>
       <div class="spacer"></div>
       <button class="btn danger sm" data-action="logout">Log out</button>
-      <div class="hint center">SaccoPro v3.2.0 · Save · Grow · Prosper</div>
+      <div class="hint center">SaccoPro v3.2.1 · Save · Grow · Prosper</div>
       <div class="hint center" style="margin-top:2px">${cloudStatusLine()}</div>
     </div>${tabbar("more")}`;
   };
