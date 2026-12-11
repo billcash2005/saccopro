@@ -267,7 +267,7 @@ textarea.input { resize: vertical; min-height: 74px; }
 .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 40px 26px; text-align: center; animation: pageIn .4s ease both; position: relative; }
 .brand-glow { position: absolute; top: 8%; left: 50%; transform: translateX(-50%); width: 340px; height: 340px; border-radius: 50%; background: radial-gradient(circle, rgba(59,130,246,.16), rgba(34,197,94,.05) 55%, transparent 72%); pointer-events: none; }
 .brand-logo { width: min(300px, 78vw); height: auto; display: block; margin-bottom: 18px; filter: drop-shadow(0 10px 30px rgba(0,0,0,.55)); position: relative; }
-.tagline { color: var(--muted); font-size: 14px; margin-top: 2px; margin-bottom: 40px; }
+.tagline { color: var(--muted); font-size: 14px; margin-top: 2px; margin-bottom: 24px; }
 .welcome .btn { max-width: 320px; }
 .welcome .btn + .btn { margin-top: 12px; }
 .welcome .ghost { margin-top: 18px; }

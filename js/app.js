@@ -167,6 +167,7 @@
       <div class="hint center">One phone and password works in every circle you belong to — you'll pick the circle to open.</div>
       <div class="divider"></div>
       <div class="hint center">New here? <a href="#/create">Create a SACCO</a> or <a href="#/join">join with a code</a>.</div>
+      ${isNativeApp() ? "" : `<div class="hint center" style="margin-top:8px"><a href="SaccoPro.apk" download="SaccoPro.apk">Download the Android app (APK)</a></div>`}
     </div>`;
   };
 
